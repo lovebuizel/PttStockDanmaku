@@ -76,6 +76,7 @@ fun MainScreen(
     hasOverlayPermission: Boolean,
     hasNotificationPermission: Boolean,
     onRequestOverlayPermission: () -> Unit,
+    onOpenAppInfoSettings: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onStartService: (username: String, password: String, target: ArticleTarget) -> Unit,
     onStopService: () -> Unit,
@@ -173,7 +174,38 @@ fun MainScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.buttonColors(containerColor = StockAmber, contentColor = Color.Black)
                             ) {
-                                Text("開啟「顯示在其他應用程式上層」權限", fontWeight = FontWeight.Bold)
+                                Text("開啟「重疊顯示於其他應用程式上方」權限", fontWeight = FontWeight.Bold)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF2A1414))
+                                    .padding(10.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "如果跳出「應用程式存取權已遭拒絕」（受限制權限），請依以下步驟解除：",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = StockAmber
+                                    )
+                                    Text(
+                                        text = "1. 先點上方按鈕嘗試開啟一次（看到「應用程式存取權已遭拒絕」按關閉即可）\n" +
+                                            "2. 點下方按鈕進入「應用程式資訊」\n" +
+                                            "3. 點右上角「⋮」→ 選「解除受限制的設定」（需驗證指紋或密碼）\n" +
+                                            "4. 回到本頁再點一次上方按鈕，即可開啟開關！",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFFDE68A),
+                                        lineHeight = 18.sp
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onOpenAppInfoSettings,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("前往「應用程式資訊」解除受限制的設定", color = Color.White)
                             }
                         }
                         if (!hasNotificationPermission) {

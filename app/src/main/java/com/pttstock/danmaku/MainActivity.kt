@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
                     hasOverlayPermission = hasOverlayPermission,
                     hasNotificationPermission = hasNotificationPermission,
                     onRequestOverlayPermission = { openOverlaySettings() },
+                    onOpenAppInfoSettings = { openAppInfoSettings() },
                     onRequestNotificationPermission = { requestNotificationPermission() },
                     onStartService = { user, pass, target ->
                         DanmakuOverlayService.startMonitoring(this, user, pass, target)
@@ -81,6 +82,14 @@ class MainActivity : ComponentActivity() {
     private fun openOverlaySettings() {
         val intent = Intent(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:$packageName")
+        )
+        startActivity(intent)
+    }
+
+    private fun openAppInfoSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             Uri.parse("package:$packageName")
         )
         startActivity(intent)
