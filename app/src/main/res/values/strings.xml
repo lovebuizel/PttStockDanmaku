@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PTT 股板彈幕</string>
+    <string name="notification_channel_name">PTT 即時彈幕服務</string>
+    <string name="notification_channel_desc">維持 PTT WebSocket 連線與懸浮彈幕顯示</string>
+</resources>
