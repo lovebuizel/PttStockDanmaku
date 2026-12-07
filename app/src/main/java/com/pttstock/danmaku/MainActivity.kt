@@ -55,7 +55,6 @@ class MainActivity : ComponentActivity() {
                         DanmakuOverlayService.startMonitoring(this, user, pass, target)
                     },
                     onStopService = { DanmakuOverlayService.stop(this) },
-                    onTogglePause = { DanmakuOverlayService.togglePause(this) },
                     onSendTestDanmaku = { DanmakuOverlayService.sendTestDanmaku(this) }
                 )
             }

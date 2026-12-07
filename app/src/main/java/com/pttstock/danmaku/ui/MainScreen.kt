@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
@@ -80,7 +79,6 @@ fun MainScreen(
     onRequestNotificationPermission: () -> Unit,
     onStartService: (username: String, password: String, target: ArticleTarget) -> Unit,
     onStopService: () -> Unit,
-    onTogglePause: () -> Unit,
     onSendTestDanmaku: () -> Unit
 ) {
     val status by DanmakuRepository.status.collectAsState()
@@ -525,19 +523,6 @@ fun MainScreen(
                         Spacer(Modifier.width(6.dp))
                         Text("停止彈幕", fontWeight = FontWeight.Bold)
                     }
-
-                    OutlinedButton(
-                        onClick = onTogglePause,
-                        modifier = Modifier.height(50.dp)
-                    ) {
-                        val paused = status.state == ConnectionState.PAUSED
-                        Icon(
-                            imageVector = if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                            contentDescription = null
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (paused) "繼續" else "暫停")
-                    }
                 }
             }
 
@@ -777,7 +762,6 @@ private fun StatusBadge(state: ConnectionState) {
         ConnectionState.ENTERING_BOARD,
         ConnectionState.OPENING_ARTICLE,
         ConnectionState.RECONNECTING -> "連線中" to StockAmber
-        ConnectionState.PAUSED -> "已暫停" to AccentCyan
         ConnectionState.ERROR -> "錯誤" to StockRed
         ConnectionState.IDLE -> "待命中" to Color(0xFF94A3B8)
     }

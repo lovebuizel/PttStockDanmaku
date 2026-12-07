@@ -82,7 +82,6 @@ class PttWebSocketClient(
     private var initialPreviewCount: Int = 3
 
     private val running = AtomicBoolean(false)
-    private val paused = AtomicBoolean(false)
     private val fatalError = AtomicBoolean(false)
 
     // Session step flags
@@ -121,7 +120,6 @@ class PttWebSocketClient(
         this.reconnectAttempt = 0
 
         running.set(true)
-        paused.set(false)
         fatalError.set(false)
         pushParser.reset()
 
@@ -131,18 +129,6 @@ class PttWebSocketClient(
     fun updateRefreshInterval(refreshIntervalSec: Float) {
         refreshIntervalMs = (refreshIntervalSec * 1000L).toLong().coerceIn(1000L, 15000L)
     }
-
-    fun setPaused(isPaused: Boolean) {
-        paused.set(isPaused)
-        if (running.get() && enteredArticle) {
-            updateStatus(
-                state = if (isPaused) ConnectionState.PAUSED else ConnectionState.MONITORING,
-                message = if (isPaused) "已暫停抓取推文（連線保持中）" else "即時監控推文中…"
-            )
-        }
-    }
-
-    fun isPaused(): Boolean = paused.get()
 
     fun isRunning(): Boolean = running.get()
 
@@ -158,7 +144,6 @@ class PttWebSocketClient(
 
     private fun stopInternal(resetStatus: Boolean) {
         running.set(false)
-        paused.set(false)
         monitorJob?.cancel()
         monitorJob = null
         reconnectJob?.cancel()
@@ -257,7 +242,6 @@ class PttWebSocketClient(
     private fun startStateMachineLoop() {
         monitorJob?.cancel()
         monitorJob = scope.launch {
-            var lastKeepAliveMs = System.currentTimeMillis()
             var lastRefreshMs = 0L
             var waitingAfterRefresh = false
 
@@ -272,17 +256,6 @@ class PttWebSocketClient(
                 }
 
                 // === MONITORING STATE ===
-                // Periodically update preview
-                if (paused.get()) {
-                    if (now - lastKeepAliveMs > 45_000L) {
-                        // Ctrl+L harmless screen redraw to prevent PTT idle kick
-                        sendRawBytes(byteArrayOf(0x0C))
-                        lastKeepAliveMs = now
-                    }
-                    delay(500L)
-                    continue
-                }
-
                 // Verify we didn't accidentally exit back to board list
                 if (isBoardListScreen(text) && !isArticleViewerScreen(text)) {
                     Log.w(TAG, "Detected board list while monitoring; re-opening article")
@@ -331,7 +304,6 @@ class PttWebSocketClient(
                     delay(150L)
                     sendKeys("$")
                     lastRefreshMs = System.currentTimeMillis()
-                    lastKeepAliveMs = lastRefreshMs
                     waitingAfterRefresh = true
                 }
 
@@ -430,7 +402,7 @@ class PttWebSocketClient(
             }
             enteredArticle = true
             updateStatus(
-                state = if (paused.get()) ConnectionState.PAUSED else ConnectionState.MONITORING,
+                state = ConnectionState.MONITORING,
                 message = "已進入文章，開始即時監控推文！",
                 lastUpdateMs = System.currentTimeMillis()
             )

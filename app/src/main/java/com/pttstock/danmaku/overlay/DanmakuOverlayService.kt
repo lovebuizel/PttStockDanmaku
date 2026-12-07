@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  * Foreground Service managing:
  * 1. The full-screen touch-through transparent [DanmakuOverlayView] drawn above any app.
  * 2. The persistent [PttWebSocketClient] connection to `wss://ws.ptt.cc/bbs`.
- * 3. Notification controls for quick Pause / Resume / Stop from anywhere.
+ * 3. Notification control to Stop from anywhere.
  */
 class DanmakuOverlayService : Service() {
 
@@ -74,7 +74,6 @@ class DanmakuOverlayService : Service() {
         when (intent?.action) {
             ACTION_START -> handleStart(intent)
             ACTION_STOP -> handleStop()
-            ACTION_TOGGLE_PAUSE -> handleTogglePause()
             ACTION_TEST_DANMAKU -> handleTestDanmaku()
             else -> {
                 if (!DanmakuRepository.isServiceRunning.value) {
@@ -160,16 +159,6 @@ class DanmakuOverlayService : Service() {
         }
     }
 
-    private fun handleTogglePause() {
-        val client = pttClient ?: return
-        if (!client.isRunning()) return
-        val nextPaused = !client.isPaused()
-        client.setPaused(nextPaused)
-        if (nextPaused) {
-            overlayView?.clearAll()
-        }
-    }
-
     private fun handleStop() {
         pttClient?.stop()
         detachOverlay()
@@ -246,13 +235,6 @@ class DanmakuOverlayService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val pauseIntent = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, DanmakuOverlayService::class.java).setAction(ACTION_TOGGLE_PAUSE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val stopIntent = PendingIntent.getService(
             this,
             2,
@@ -260,7 +242,6 @@ class DanmakuOverlayService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val isPaused = snapshot.state == ConnectionState.PAUSED
         val title = buildString {
             append("PTT 股板彈幕")
             if (snapshot.articleLabel.isNotBlank()) {
@@ -276,12 +257,7 @@ class DanmakuOverlayService : Service() {
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(
-                0,
-                if (isPaused) "繼續" else "暫停",
-                pauseIntent
-            )
-            .addAction(0, "停止", stopIntent)
+            .addAction(0, "停止彈幕", stopIntent)
             .build()
     }
 
@@ -321,7 +297,6 @@ class DanmakuOverlayService : Service() {
 
         const val ACTION_START = "com.pttstock.danmaku.action.START"
         const val ACTION_STOP = "com.pttstock.danmaku.action.STOP"
-        const val ACTION_TOGGLE_PAUSE = "com.pttstock.danmaku.action.TOGGLE_PAUSE"
         const val ACTION_TEST_DANMAKU = "com.pttstock.danmaku.action.TEST_DANMAKU"
 
         const val EXTRA_USERNAME = "extra_username"
@@ -361,11 +336,6 @@ class DanmakuOverlayService : Service() {
         fun sendTestDanmaku(context: Context) {
             val intent = Intent(context, DanmakuOverlayService::class.java).setAction(ACTION_TEST_DANMAKU)
             context.startForegroundService(intent)
-        }
-
-        fun togglePause(context: Context) {
-            val intent = Intent(context, DanmakuOverlayService::class.java).setAction(ACTION_TOGGLE_PAUSE)
-            context.startService(intent)
         }
 
         fun stop(context: Context) {

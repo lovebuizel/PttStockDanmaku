@@ -45,7 +45,6 @@ enum class ConnectionState {
     ENTERING_BOARD,
     OPENING_ARTICLE,
     MONITORING,
-    PAUSED,
     RECONNECTING,
     ERROR
 }
