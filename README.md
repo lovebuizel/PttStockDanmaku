@@ -15,8 +15,26 @@
 
 ## 安裝方式（Release APK）
 
-1. 前往本專案的 [Releases](../../releases) 頁面下載最新版本的 `PttStockDanmaku-v1.0.0-release.apk` 並安裝。
+1. **唯一官方下載管道**：請僅從 [GitHub Releases](https://github.com/lovebuizel/PttStockDanmaku/releases) 下載最新版本的正式版 APK 並安裝。任何來自第三方網站、論壇或社群轉傳的 APK 皆非官方版本，請勿安裝。
 2. 開啟 App 後依提示授予 **「重疊顯示於其他應用程式上方」** 與 **「通知」** 權限。
+
+### APK 防偽與簽章憑證指紋驗證
+
+所有官方正式版 APK 均以本專案唯一私鑰簽署，並透過 GitHub Actions 自動建置且附帶 **Build Provenance Attestation**。安裝前可核對以下官方簽章憑證指紋，只要與下方不一致即為遭竄改或重打包之非官方版本：
+
+- **SHA-256**：`9B:BF:17:55:1D:5F:AE:41:CE:A6:78:BE:CB:8B:F6:47:50:C6:11:AD:19:F4:73:45:74:53:4F:D0:D5:D1:AB:13`
+- **SHA-1**：`11:E8:D9:A3:11:62:E2:D5:79:DC:62:21:10:04:B9:0C:AF:F8:1C:3A`
+
+驗證方式：
+- **電腦端（Android SDK）**：
+  ```bash
+  apksigner verify --print-certs PttStockDanmaku-v1.0.0-release.apk
+  ```
+- **手機端**：使用開源工具 [AppVerifier](https://github.com/soupslurpr/AppVerifier) 掃描已安裝的「PTT 股板彈幕」比對 SHA-256 指紋。
+- **建置來源驗證（GitHub CLI）**：
+  ```bash
+  gh attestation verify PttStockDanmaku-v1.0.0-release.apk --repo lovebuizel/PttStockDanmaku
+  ```
 
 ### Android 13+ 側載 APK 遇到「應用程式存取權已遭拒絕」解法
 
@@ -73,6 +91,12 @@
    ```
 產出位於 `app/build/outputs/apk/release/app-release.apk`。
 
-## 免責聲明
+## 自動發版流程（GitHub Actions）
 
-本工具僅供個人學習與閱讀 PTT 公開推文使用，請遵守 PTT 站方使用規範，勿將刷新頻率設定過高以免造成伺服器負擔或帳號異常。
+本專案已設定兩條自動化工作流程：
+- **Android CI（`.github/workflows/ci.yml`）**：每次推送或發起 PR 至 `main` 時自動執行單元測試與 Debug 建置。
+- **自動發版（`.github/workflows/release.yml`）**：推送 `v*` 格式的 Tag（例如 `git tag v1.0.1 && git push origin v1.0.1`），或於 GitHub Actions 手動觸發 `workflow_dispatch`，即會自動執行測試、以 Repository Secrets 中的官方金鑰簽署 Release APK、產生 Build Provenance Attestation，並自動發佈至 GitHub Releases。
+
+## 授權條款與免責聲明
+
+本專案採用 [Apache License 2.0](./LICENSE) 開源授權，軟體以「現狀（AS IS）」提供，不附帶任何明示或默示之擔保。本工具僅供個人學習與閱讀 PTT 公開推文使用，請遵守 PTT 站方使用規範，勿將刷新頻率設定過高以免造成伺服器負擔或帳號異常。
