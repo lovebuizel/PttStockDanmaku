@@ -22,7 +22,6 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
-import java.nio.charset.Charset
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -33,7 +32,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Implements:
  * - Automatic UTF-8 negotiation (`username,\r`)
  * - Full login prompt handling (duplicate login -> 'n', wrong password log -> 'n', any-key -> '\r')
- * - Board jump (`s` -> board) & article open (`#<AID>` or `/<keyword>$`)
+ * - Board jump (`s` -> board) & article open (`/<keyword>` -> `$` -> `\r`)
  * - Fast live push refresh loop (`q` -> `r` -> `$`) with auto-recovery & exponential backoff reconnect
  */
 class PttWebSocketClient(
@@ -43,7 +42,15 @@ class PttWebSocketClient(
         private const val TAG = "PttWebSocketClient"
         private const val PTT_WS_URL = "wss://ws.ptt.cc/bbs"
         private const val PTT_ORIGIN = "https://term.ptt.cc"
-        private val BIG5_CHARSET: Charset = Charset.forName("Big5")
+
+        private val CONTROL_CHAR_REGEX = Regex("""[\u0000-\u001F\u007F]""")
+        private val BOARD_ALLOWED_REGEX = Regex("""[^A-Za-z0-9_.-]""")
+
+        private fun sanitizeTerminalInput(raw: String): String =
+            raw.replace(CONTROL_CHAR_REGEX, "").trim()
+
+        private fun sanitizeBoardName(raw: String): String =
+            raw.replace(BOARD_ALLOWED_REGEX, "").ifBlank { "Stock" }
     }
 
     private val okHttpClient = OkHttpClient.Builder()
@@ -73,7 +80,7 @@ class PttWebSocketClient(
     private var password: String = ""
 
     @Volatile
-    private var target: ArticleTarget = ArticleTarget.ByKeyword("Stock", "盤中閒聊")
+    private var target: ArticleTarget = ArticleTarget("Stock", "盤中閒聊")
 
     @Volatile
     private var refreshIntervalMs: Long = 2000L
@@ -110,9 +117,12 @@ class PttWebSocketClient(
     ) {
         stopInternal(resetStatus = false)
 
-        this.username = username.trim().trimEnd(',')
-        this.password = password
-        this.target = target
+        this.username = sanitizeTerminalInput(username).trimEnd(',')
+        this.password = password.replace(CONTROL_CHAR_REGEX, "")
+        this.target = ArticleTarget(
+            board = sanitizeBoardName(target.board),
+            keyword = sanitizeTerminalInput(target.keyword).ifBlank { "盤中閒聊" }
+        )
         this.refreshIntervalMs = (refreshIntervalSec * 1000L).toLong().coerceIn(1000L, 15000L)
         this.initialPreviewCount = if (showLatestOnStart) 3 else 0
         this.totalPushesSeen = 0
@@ -159,6 +169,8 @@ class PttWebSocketClient(
         }
 
         if (resetStatus) {
+            username = ""
+            password = ""
             updateStatus(ConnectionState.IDLE, "已停止")
         }
     }
@@ -409,42 +421,26 @@ class PttWebSocketClient(
             return
         }
 
-        // 6. Inside target board -> open article by AID or keyword search
+        // 6. Inside target board -> open latest matching article by keyword search
         if (sentBoardName && isBoardListScreen(text) && !sentArticleOpen) {
             sentArticleOpen = true
             lastActionAtMs.set(now)
             updateStatus(ConnectionState.OPENING_ARTICLE, "開啟目標文章中…")
-            when (val t = target) {
-                is ArticleTarget.ByAid -> {
-                    sendKeys("#${t.aid}\r")
-                    delay(450L)
-                    val afterJump = screen.getScreenText()
-                    if (afterJump.contains("找不到") || afterJump.contains("無此文章")) {
-                        fatalError.set(true)
-                        running.set(false)
-                        updateStatus(ConnectionState.ERROR, "在 ${t.board} 板找不到代碼 #${t.aid} 的文章")
-                        webSocket?.close(1000, "Article not found")
-                        return
-                    }
-                    sendKeys("\r")
-                }
-                is ArticleTarget.ByKeyword -> {
-                    // Use PTT title search `/` -> jump to newest match `$` -> open `\r`
-                    sendUtf8Bytes("/${t.keyword}\r")
-                    delay(600L)
-                    val afterSearch = screen.getScreenText()
-                    if (afterSearch.contains("找不到") || afterSearch.contains("沒有")) {
-                        fatalError.set(true)
-                        running.set(false)
-                        updateStatus(ConnectionState.ERROR, "在 ${t.board} 板找不到包含「${t.keyword}」的文章")
-                        webSocket?.close(1000, "Keyword not found")
-                        return
-                    }
-                    sendKeys("$")
-                    delay(250L)
-                    sendKeys("\r")
-                }
+            val t = target
+            // Use PTT title search `/` -> jump to newest match `$` -> open `\r`
+            sendUtf8Bytes("/${t.keyword}\r")
+            delay(600L)
+            val afterSearch = screen.getScreenText()
+            if (afterSearch.contains("找不到") || afterSearch.contains("沒有")) {
+                fatalError.set(true)
+                running.set(false)
+                updateStatus(ConnectionState.ERROR, "在 ${t.board} 板找不到包含「${t.keyword}」的文章")
+                webSocket?.close(1000, "Keyword not found")
+                return
             }
+            sendKeys("$")
+            delay(250L)
+            sendKeys("\r")
             return
         }
 
@@ -535,11 +531,10 @@ class PttWebSocketClient(
         message: String,
         lastUpdateMs: Long = _status.value.lastUpdateEpochMs
     ) {
-        val label = when {
-            articleTitle.isNotBlank() -> articleTitle
-            target is ArticleTarget.ByAid -> "#${(target as ArticleTarget.ByAid).aid}"
-            target is ArticleTarget.ByKeyword -> "搜尋：${(target as ArticleTarget.ByKeyword).keyword}"
-            else -> ""
+        val label = if (articleTitle.isNotBlank()) {
+            articleTitle
+        } else {
+            "搜尋：${target.keyword}"
         }
         _status.value = StatusSnapshot(
             state = state,

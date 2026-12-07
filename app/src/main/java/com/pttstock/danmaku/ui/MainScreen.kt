@@ -423,7 +423,7 @@ fun MainScreen(
                                 validationError = "請輸入要搜尋的文章標題關鍵字"
                                 return@Button
                             }
-                            val target: ArticleTarget = ArticleTarget.ByKeyword(
+                            val target = ArticleTarget(
                                 board = boardName.ifBlank { "Stock" },
                                 keyword = keyword.trim()
                             )

@@ -111,17 +111,24 @@ class DanmakuOverlayService : Service() {
             return
         }
 
-        val username = intent.getStringExtra(EXTRA_USERNAME).orEmpty()
-        val password = intent.getStringExtra(EXTRA_PASSWORD).orEmpty()
+        val staged = DanmakuRepository.consumeCredentials()
+        val username = staged?.first ?: lastUsername
+        val password = staged?.second ?: lastPassword
         val board = intent.getStringExtra(EXTRA_BOARD).orEmpty().ifBlank { "Stock" }
-        val mode = intent.getStringExtra(EXTRA_MODE).orEmpty()
-        val value = intent.getStringExtra(EXTRA_TARGET_VALUE).orEmpty()
+        val keyword = intent.getStringExtra(EXTRA_KEYWORD).orEmpty().ifBlank { "盤中閒聊" }
 
-        val target = if (mode == MODE_AID) {
-            ArticleTarget.ByAid(board = board, aid = value)
-        } else {
-            ArticleTarget.ByKeyword(board = board, keyword = value.ifBlank { "盤中閒聊" })
+        if (username.isBlank() || password.isBlank()) {
+            DanmakuRepository.updateStatus(
+                StatusSnapshot(
+                    state = ConnectionState.ERROR,
+                    message = "請先輸入 PTT 帳號與密碼"
+                )
+            )
+            if (!isForegroundActive) stopSelf()
+            return
         }
+
+        val target = ArticleTarget(board = board, keyword = keyword)
 
         val sameRunningSession = pttClient?.isRunning() == true &&
             !isTestModeOnly &&
@@ -277,6 +284,9 @@ class DanmakuOverlayService : Service() {
 
     private fun handleCloseService() {
         isForegroundActive = false
+        lastUsername = ""
+        lastPassword = ""
+        DanmakuRepository.clearStagedCredentials()
         pttClient?.stop()
         detachOverlay()
         DanmakuRepository.setDanmakuActive(false)
@@ -419,6 +429,9 @@ class DanmakuOverlayService : Service() {
 
     override fun onDestroy() {
         isForegroundActive = false
+        lastUsername = ""
+        lastPassword = ""
+        DanmakuRepository.clearStagedCredentials()
         statusCollectorJob?.cancel()
         configCollectorJob?.cancel()
         pttClient?.destroy()
@@ -441,14 +454,8 @@ class DanmakuOverlayService : Service() {
         const val ACTION_CLOSE_SERVICE = "com.pttstock.danmaku.action.CLOSE_SERVICE"
         const val ACTION_TEST_DANMAKU = "com.pttstock.danmaku.action.TEST_DANMAKU"
 
-        const val EXTRA_USERNAME = "extra_username"
-        const val EXTRA_PASSWORD = "extra_password"
         const val EXTRA_BOARD = "extra_board"
-        const val EXTRA_MODE = "extra_mode"
-        const val EXTRA_TARGET_VALUE = "extra_target_value"
-
-        const val MODE_AID = "aid"
-        const val MODE_KEYWORD = "keyword"
+        const val EXTRA_KEYWORD = "extra_keyword"
 
         fun startMonitoring(
             context: Context,
@@ -456,21 +463,11 @@ class DanmakuOverlayService : Service() {
             password: String,
             target: ArticleTarget
         ) {
+            DanmakuRepository.stageCredentials(username, password)
             val intent = Intent(context, DanmakuOverlayService::class.java).apply {
                 action = ACTION_START
-                putExtra(EXTRA_USERNAME, username)
-                putExtra(EXTRA_PASSWORD, password)
                 putExtra(EXTRA_BOARD, target.board)
-                when (target) {
-                    is ArticleTarget.ByAid -> {
-                        putExtra(EXTRA_MODE, MODE_AID)
-                        putExtra(EXTRA_TARGET_VALUE, target.aid)
-                    }
-                    is ArticleTarget.ByKeyword -> {
-                        putExtra(EXTRA_MODE, MODE_KEYWORD)
-                        putExtra(EXTRA_TARGET_VALUE, target.keyword)
-                    }
-                }
+                putExtra(EXTRA_KEYWORD, target.keyword)
             }
             context.startForegroundService(intent)
         }

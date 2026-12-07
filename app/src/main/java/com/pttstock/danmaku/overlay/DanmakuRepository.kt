@@ -1,6 +1,5 @@
 package com.pttstock.danmaku.overlay
 
-import com.pttstock.danmaku.ptt.ConnectionState
 import com.pttstock.danmaku.ptt.PttPush
 import com.pttstock.danmaku.ptt.StatusSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,6 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * In-process state holder shared between [DanmakuOverlayService] and the Compose UI.
+ * Also provides an in-memory single-use credential handoff so passwords are never placed
+ * inside Android Intent extras.
  */
 object DanmakuRepository {
 
@@ -25,6 +26,23 @@ object DanmakuRepository {
 
     private val _config = MutableStateFlow(DanmakuConfig())
     val config: StateFlow<DanmakuConfig> = _config.asStateFlow()
+
+    @Volatile
+    private var stagedCredentials: Pair<String, String>? = null
+
+    fun stageCredentials(username: String, password: String) {
+        stagedCredentials = username to password
+    }
+
+    fun consumeCredentials(): Pair<String, String>? {
+        val creds = stagedCredentials
+        stagedCredentials = null
+        return creds
+    }
+
+    fun clearStagedCredentials() {
+        stagedCredentials = null
+    }
 
     fun updateStatus(snapshot: StatusSnapshot) {
         _status.value = snapshot

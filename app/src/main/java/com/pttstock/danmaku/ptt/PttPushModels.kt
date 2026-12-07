@@ -23,20 +23,10 @@ data class PttPush(
     val receivedAtMs: Long = System.currentTimeMillis()
 )
 
-sealed class ArticleTarget {
-    abstract val board: String
-
-    data class ByAid(
-        override val board: String,
-        val aid: String,
-        val originalInput: String = ""
-    ) : ArticleTarget()
-
-    data class ByKeyword(
-        override val board: String,
-        val keyword: String
-    ) : ArticleTarget()
-}
+data class ArticleTarget(
+    val board: String,
+    val keyword: String
+)
 
 enum class ConnectionState {
     IDLE,

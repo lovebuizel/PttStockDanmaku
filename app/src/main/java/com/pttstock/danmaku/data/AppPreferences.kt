@@ -7,45 +7,53 @@ import androidx.security.crypto.MasterKey
 import com.pttstock.danmaku.overlay.DanmakuConfig
 
 /**
- * Persists user settings and securely stores PTT credentials on-device using
- * Android Keystore backed [EncryptedSharedPreferences].
+ * Persists non-sensitive UI settings in private SharedPreferences and stores PTT credentials
+ * exclusively in Android Keystore-backed [EncryptedSharedPreferences].
+ *
+ * Security policy: never falls back to plaintext storage if Keystore is unavailable.
  */
 class AppPreferences(context: Context) {
 
     private val appContext = context.applicationContext
 
     private val settingsPrefs: SharedPreferences =
-        appContext.getSharedPreferences("danmaku_settings", Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val securePrefs: SharedPreferences by lazy {
-        try {
-            val masterKey = MasterKey.Builder(appContext)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                appContext,
-                "ptt_credentials_secure",
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (_: Throwable) {
-            // Fallback for broken/unsupported emulator keystores
-            appContext.getSharedPreferences("ptt_credentials_fallback", Context.MODE_PRIVATE)
+    private val securePrefs: SharedPreferences? by lazy {
+        createEncryptedPrefs() ?: run {
+            // If Keystore keyset became corrupted after OS backup/restore, wipe & recreate once
+            appContext.deleteSharedPreferences(SECURE_PREFS_NAME)
+            createEncryptedPrefs()
         }
+    }
+
+    private fun createEncryptedPrefs(): SharedPreferences? = try {
+        val masterKey = MasterKey.Builder(appContext)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            appContext,
+            SECURE_PREFS_NAME,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    } catch (_: Throwable) {
+        null
     }
 
     var rememberCredentials: Boolean
         get() = settingsPrefs.getBoolean("remember_creds", true)
         set(value) = settingsPrefs.edit().putBoolean("remember_creds", value).apply()
 
-    fun loadUsername(): String = securePrefs.getString("ptt_user", "").orEmpty()
+    fun loadUsername(): String = securePrefs?.getString("ptt_user", "").orEmpty()
 
-    fun loadPassword(): String = securePrefs.getString("ptt_pass", "").orEmpty()
+    fun loadPassword(): String = securePrefs?.getString("ptt_pass", "").orEmpty()
 
     fun saveCredentials(username: String, password: String) {
+        val prefs = securePrefs ?: return
         if (rememberCredentials) {
-            securePrefs.edit()
+            prefs.edit()
                 .putString("ptt_user", username)
                 .putString("ptt_pass", password)
                 .apply()
@@ -55,7 +63,7 @@ class AppPreferences(context: Context) {
     }
 
     fun clearCredentials() {
-        securePrefs.edit().clear().apply()
+        securePrefs?.edit()?.clear()?.apply()
     }
 
     var lastBoard: String
@@ -90,5 +98,10 @@ class AppPreferences(context: Context) {
             .putFloat("cfg_refresh_sec", cfg.refreshIntervalSec)
             .putBoolean("cfg_show_latest", cfg.showLatestOnStart)
             .apply()
+    }
+
+    companion object {
+        private const val SETTINGS_PREFS_NAME = "danmaku_settings"
+        private const val SECURE_PREFS_NAME = "ptt_credentials_secure"
     }
 }

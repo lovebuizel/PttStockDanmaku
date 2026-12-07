@@ -8,4 +8,8 @@
 /captures
 .externalNativeBuild
 .cxx
-local.properties
+
+# Release signing secrets (NEVER commit)
+*.jks
+*.keystore
+keystore.properties
