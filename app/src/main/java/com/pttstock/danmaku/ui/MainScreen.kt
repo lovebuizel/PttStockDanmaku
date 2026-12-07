@@ -65,6 +65,7 @@ import com.pttstock.danmaku.overlay.DanmakuConfig
 import com.pttstock.danmaku.overlay.DanmakuRepository
 import com.pttstock.danmaku.ptt.ArticleTarget
 import com.pttstock.danmaku.ptt.ConnectionState
+import com.pttstock.danmaku.ptt.ImageUrlExtractor
 import com.pttstock.danmaku.ptt.PushTag
 
 @Composable
@@ -576,6 +577,18 @@ fun MainScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        Text("自動顯示推文中的圖片連結", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = config.showImages,
+                            onCheckedChange = { applyConfig(config.copy(showImages = it)) }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Text("連線成功時先播放最新 3 則推文", style = MaterialTheme.typography.bodyMedium)
                         Switch(
                             checked = config.showLatestOnStart,
@@ -609,6 +622,7 @@ fun MainScreen(
                                 PushTag.BOO -> StockRed
                                 PushTag.ARROW -> StockAmber
                             }
+                            val hasImage = ImageUrlExtractor.extract(push.content) != null
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.Top
@@ -620,9 +634,12 @@ fun MainScreen(
                                     modifier = Modifier.width(24.dp)
                                 )
                                 Text(
-                                    text = "${push.author}: ${push.content}",
+                                    text = buildString {
+                                        if (hasImage) append("[圖片] ")
+                                        append("${push.author}: ${push.content}")
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White,
+                                    color = if (hasImage) AccentCyan else Color.White,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (push.timestamp.isNotBlank()) {

@@ -73,6 +73,7 @@ class AppPreferences(context: Context) {
         areaFraction = settingsPrefs.getFloat("cfg_area", 0.40f),
         topOffsetDp = settingsPrefs.getFloat("cfg_top_offset", 32f),
         showAuthor = settingsPrefs.getBoolean("cfg_show_author", true),
+        showImages = settingsPrefs.getBoolean("cfg_show_images", true),
         refreshIntervalSec = settingsPrefs.getFloat("cfg_refresh_sec", 2.0f),
         showLatestOnStart = settingsPrefs.getBoolean("cfg_show_latest", true)
     )
@@ -85,6 +86,7 @@ class AppPreferences(context: Context) {
             .putFloat("cfg_area", cfg.areaFraction)
             .putFloat("cfg_top_offset", cfg.topOffsetDp)
             .putBoolean("cfg_show_author", cfg.showAuthor)
+            .putBoolean("cfg_show_images", cfg.showImages)
             .putFloat("cfg_refresh_sec", cfg.refreshIntervalSec)
             .putBoolean("cfg_show_latest", cfg.showLatestOnStart)
             .apply()

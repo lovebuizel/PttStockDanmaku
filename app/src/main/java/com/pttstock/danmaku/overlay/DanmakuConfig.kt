@@ -7,6 +7,7 @@ data class DanmakuConfig(
     val areaFraction: Float = 0.40f,
     val topOffsetDp: Float = 32f,
     val showAuthor: Boolean = true,
+    val showImages: Boolean = true,
     val refreshIntervalSec: Float = 2.0f,
     val showLatestOnStart: Boolean = true
 )

@@ -19,6 +19,7 @@ import com.pttstock.danmaku.MainActivity
 import com.pttstock.danmaku.R
 import com.pttstock.danmaku.ptt.ArticleTarget
 import com.pttstock.danmaku.ptt.ConnectionState
+import com.pttstock.danmaku.ptt.ImageUrlExtractor
 import com.pttstock.danmaku.ptt.PttPush
 import com.pttstock.danmaku.ptt.PttWebSocketClient
 import com.pttstock.danmaku.ptt.PushTag
@@ -29,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Foreground Service managing:
@@ -46,6 +48,7 @@ class DanmakuOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: DanmakuOverlayView? = null
     private var pttClient: PttWebSocketClient? = null
+    private val imageLoader = DanmakuImageLoader()
     private var statusCollectorJob: Job? = null
     private var configCollectorJob: Job? = null
 
@@ -62,8 +65,7 @@ class DanmakuOverlayService : Service() {
         createNotificationChannel()
 
         pttClient = PttWebSocketClient { push ->
-            DanmakuRepository.recordPush(push)
-            overlayView?.enqueuePush(push)
+            dispatchPushToOverlay(push)
         }
 
         statusCollectorJob = serviceScope.launch {
@@ -237,11 +239,39 @@ class DanmakuOverlayService : Service() {
             PttPush(PushTag.PUSH, "tsmc2330", "噴噴噴！台積電直接鎖漲停啦！！", "09:01"),
             PttPush(PushTag.BOO, "emptyhand", "丸子 又套在山頂吹風了 995", "09:01"),
             PttPush(PushTag.ARROW, "stockking", "今天量縮震盪，大家手腳綁好別亂追！", "09:02"),
-            PttPush(PushTag.PUSH, "nvda999", "開高走高 各位抓穩了起飛囉～", "09:02")
+            PttPush(PushTag.PUSH, "chartmaster", "對帳單來了 https://picsum.photos/id/1015/240/160.jpg", "09:03"),
+            PttPush(PushTag.PUSH, "nvda999", "開高走高 各位抓穩了起飛囉～", "09:03")
         )
         samples.forEach { push ->
-            DanmakuRepository.recordPush(push)
-            overlayView?.enqueuePush(push)
+            dispatchPushToOverlay(push)
+        }
+    }
+
+    private fun dispatchPushToOverlay(push: PttPush) {
+        DanmakuRepository.recordPush(push)
+        val view = overlayView ?: return
+
+        val showImages = DanmakuRepository.config.value.showImages
+        val extracted = if (showImages) ImageUrlExtractor.extract(push.content) else null
+        if (extracted == null) {
+            view.enqueuePush(push)
+            return
+        }
+
+        serviceScope.launch {
+            val bitmap = withTimeoutOrNull(4500L) {
+                imageLoader.loadBitmap(extracted.imageUrl, extracted.fallbackUrl)
+            }
+            val currentView = overlayView ?: return@launch
+            if (bitmap != null) {
+                currentView.enqueuePush(
+                    push = push,
+                    displayText = extracted.displayText,
+                    bitmap = bitmap
+                )
+            } else {
+                currentView.enqueuePush(push)
+            }
         }
     }
 
@@ -392,6 +422,7 @@ class DanmakuOverlayService : Service() {
         statusCollectorJob?.cancel()
         configCollectorJob?.cancel()
         pttClient?.destroy()
+        imageLoader.shutdown()
         detachOverlay()
         DanmakuRepository.setDanmakuActive(false)
         serviceScope.cancel()
