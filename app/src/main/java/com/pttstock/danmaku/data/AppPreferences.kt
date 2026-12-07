@@ -58,10 +58,6 @@ class AppPreferences(context: Context) {
         securePrefs.edit().clear().apply()
     }
 
-    var lastArticleInput: String
-        get() = settingsPrefs.getString("last_article_input", "").orEmpty()
-        set(value) = settingsPrefs.edit().putString("last_article_input", value).apply()
-
     var lastBoard: String
         get() = settingsPrefs.getString("last_board", "Stock").orEmpty().ifBlank { "Stock" }
         set(value) = settingsPrefs.edit().putString("last_board", value).apply()
@@ -69,10 +65,6 @@ class AppPreferences(context: Context) {
     var lastKeyword: String
         get() = settingsPrefs.getString("last_keyword", "盤中閒聊").orEmpty()
         set(value) = settingsPrefs.edit().putString("last_keyword", value).apply()
-
-    var useKeywordMode: Boolean
-        get() = settingsPrefs.getBoolean("use_keyword_mode", false)
-        set(value) = settingsPrefs.edit().putBoolean("use_keyword_mode", value).apply()
 
     fun loadDanmakuConfig(): DanmakuConfig = DanmakuConfig(
         textSizeSp = settingsPrefs.getFloat("cfg_text_size", 18f),

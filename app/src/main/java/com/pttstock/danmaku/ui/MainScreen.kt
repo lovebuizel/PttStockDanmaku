@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,7 +65,6 @@ import com.pttstock.danmaku.overlay.DanmakuConfig
 import com.pttstock.danmaku.overlay.DanmakuRepository
 import com.pttstock.danmaku.ptt.ArticleTarget
 import com.pttstock.danmaku.ptt.ConnectionState
-import com.pttstock.danmaku.ptt.PttAidConverter
 import com.pttstock.danmaku.ptt.PushTag
 
 @Composable
@@ -91,17 +89,11 @@ fun MainScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var rememberCreds by remember { mutableStateOf(prefs.rememberCredentials) }
 
-    var useKeywordMode by remember { mutableStateOf(prefs.useKeywordMode) }
-    var articleInput by remember { mutableStateOf(prefs.lastArticleInput) }
     var boardName by remember { mutableStateOf(prefs.lastBoard) }
     var keyword by remember { mutableStateOf(prefs.lastKeyword) }
 
     var validationError by remember { mutableStateOf<String?>(null) }
     var showTerminalPreview by remember { mutableStateOf(false) }
-
-    val parsedTarget = remember(articleInput, boardName) {
-        PttAidConverter.parseTarget(articleInput, defaultBoard = boardName.ifBlank { "Stock" })
-    }
 
     fun applyConfig(updated: DanmakuConfig) {
         DanmakuRepository.updateConfig(updated)
@@ -274,106 +266,57 @@ fun MainScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "1. 目標文章",
+                        text = "1. 目標文章（PTT 看板即時搜尋）",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = !useKeywordMode,
-                            onClick = {
-                                useKeywordMode = false
-                                prefs.useKeywordMode = false
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = boardName,
+                            onValueChange = {
+                                boardName = it
+                                prefs.lastBoard = it
                                 validationError = null
                             },
-                            label = { Text("指定網址 / 文章代碼") }
+                            label = { Text("看板") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.38f)
                         )
-                        FilterChip(
-                            selected = useKeywordMode,
-                            onClick = {
-                                useKeywordMode = true
-                                prefs.useKeywordMode = true
+                        OutlinedTextField(
+                            value = keyword,
+                            onValueChange = {
+                                keyword = it
+                                prefs.lastKeyword = it
                                 validationError = null
                             },
-                            label = { Text("自動找最新文（閒聊）") }
+                            label = { Text("標題關鍵字") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.62f)
                         )
                     }
-
-                    if (!useKeywordMode) {
-                        OutlinedTextField(
-                            value = articleInput,
-                            onValueChange = {
-                                articleInput = it
-                                prefs.lastArticleInput = it
-                                validationError = null
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(
+                            onClick = {
+                                boardName = "Stock"
+                                keyword = "盤中閒聊"
+                                prefs.lastBoard = boardName
+                                prefs.lastKeyword = keyword
                             },
-                            label = { Text("PTT 文章網址或代碼（AID）") },
-                            placeholder = { Text("https://www.ptt.cc/bbs/Stock/M.xxx.html 或 #1dXXXXXX") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            label = { Text("Stock 盤中閒聊") }
                         )
-                        if (articleInput.isNotBlank()) {
-                            if (parsedTarget != null) {
-                                Text(
-                                    text = "已解析：看板 ${parsedTarget.board} · 文章代碼 #${parsedTarget.aid}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = StockGreen
-                                )
-                            } else {
-                                Text(
-                                    text = "格式無法辨識，請貼完整 ptt.cc 網址或 8 碼文章代碼（如 #1dKabcDe）",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = StockAmber
-                                )
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = boardName,
-                                onValueChange = {
-                                    boardName = it
-                                    prefs.lastBoard = it
-                                },
-                                label = { Text("看板") },
-                                singleLine = true,
-                                modifier = Modifier.weight(0.38f)
-                            )
-                            OutlinedTextField(
-                                value = keyword,
-                                onValueChange = {
-                                    keyword = it
-                                    prefs.lastKeyword = it
-                                },
-                                label = { Text("標題關鍵字") },
-                                singleLine = true,
-                                modifier = Modifier.weight(0.62f)
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AssistChip(
-                                onClick = {
-                                    boardName = "Stock"
-                                    keyword = "盤中閒聊"
-                                    prefs.lastBoard = boardName
-                                    prefs.lastKeyword = keyword
-                                },
-                                label = { Text("Stock 盤中閒聊") }
-                            )
-                            AssistChip(
-                                onClick = {
-                                    boardName = "Stock"
-                                    keyword = "盤後閒聊"
-                                    prefs.lastBoard = boardName
-                                    prefs.lastKeyword = keyword
-                                },
-                                label = { Text("Stock 盤後閒聊") }
-                            )
-                        }
+                        AssistChip(
+                            onClick = {
+                                boardName = "Stock"
+                                keyword = "盤後閒聊"
+                                prefs.lastBoard = boardName
+                                prefs.lastKeyword = keyword
+                            },
+                            label = { Text("Stock 盤後閒聊") }
+                        )
                     }
                 }
             }
@@ -475,26 +418,14 @@ fun MainScreen(
                                 validationError = "請先輸入 PTT 帳號與密碼"
                                 return@Button
                             }
-                            val target: ArticleTarget = if (!useKeywordMode) {
-                                val parsed = PttAidConverter.parseTarget(
-                                    articleInput,
-                                    defaultBoard = boardName.ifBlank { "Stock" }
-                                )
-                                if (parsed == null) {
-                                    validationError = "請輸入正確的 PTT 文章網址或 8 碼文章代碼"
-                                    return@Button
-                                }
-                                parsed
-                            } else {
-                                if (keyword.isBlank()) {
-                                    validationError = "請輸入要搜尋的文章標題關鍵字"
-                                    return@Button
-                                }
-                                ArticleTarget.ByKeyword(
-                                    board = boardName.ifBlank { "Stock" },
-                                    keyword = keyword.trim()
-                                )
+                            if (keyword.isBlank()) {
+                                validationError = "請輸入要搜尋的文章標題關鍵字"
+                                return@Button
                             }
+                            val target: ArticleTarget = ArticleTarget.ByKeyword(
+                                board = boardName.ifBlank { "Stock" },
+                                keyword = keyword.trim()
+                            )
 
                             prefs.rememberCredentials = rememberCreds
                             prefs.saveCredentials(username.trim(), password)
