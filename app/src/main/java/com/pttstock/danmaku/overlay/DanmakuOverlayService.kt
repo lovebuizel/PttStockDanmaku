@@ -236,7 +236,6 @@ class DanmakuOverlayService : Service() {
         val samples = listOf(
             PttPush(PushTag.PUSH, "tsmc2330", "噴噴噴！台積電直接鎖漲停啦！！", "09:01"),
             PttPush(PushTag.BOO, "emptyhand", "丸子 又套在山頂吹風了 995", "09:01"),
-            PttPush(PushTag.ARROW, "stockking", "這波透明彈幕蓋在看盤軟體上完全不擋觸控！", "09:02"),
             PttPush(PushTag.PUSH, "nvda999", "開高走高 各位抓穩了起飛囉～", "09:02")
         )
         samples.forEach { push ->
