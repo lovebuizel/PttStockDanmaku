@@ -234,8 +234,13 @@ fun MainScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val displayMsg = if (!isDanmakuActive && status.state == ConnectionState.MONITORING) {
+                            "彈幕已停止（PTT 連線保持中，隨時可秒開）"
+                        } else {
+                            status.message
+                        }
                         Text(
-                            text = status.message,
+                            text = displayMsg,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = if (status.state == ConnectionState.ERROR) StockRed else Color.White,

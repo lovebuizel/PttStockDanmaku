@@ -68,9 +68,6 @@ class DanmakuOverlayService : Service() {
 
         statusCollectorJob = serviceScope.launch {
             pttClient?.status?.collect { snapshot ->
-                if (!DanmakuRepository.isDanmakuActive.value && snapshot.state == ConnectionState.IDLE) {
-                    return@collect
-                }
                 DanmakuRepository.updateStatus(snapshot)
                 updateNotification(snapshot)
             }
@@ -124,12 +121,28 @@ class DanmakuOverlayService : Service() {
             ArticleTarget.ByKeyword(board = board, keyword = value.ifBlank { "盤中閒聊" })
         }
 
+        val sameRunningSession = pttClient?.isRunning() == true &&
+            !isTestModeOnly &&
+            username == lastUsername &&
+            password == lastPassword &&
+            target == lastTarget
+
         lastUsername = username
         lastPassword = password
         lastTarget = target
         isTestModeOnly = false
 
-        startMonitoringSession(username, password, target, clearHistory = true)
+        if (sameRunningSession) {
+            DanmakuRepository.setDanmakuActive(true)
+            if (!isForegroundActive) {
+                startForegroundCompat(buildNotification(DanmakuRepository.status.value))
+                isForegroundActive = true
+            }
+            ensureOverlayAttached()
+            updateNotification(DanmakuRepository.status.value)
+        } else {
+            startMonitoringSession(username, password, target, clearHistory = true)
+        }
     }
 
     private fun startMonitoringSession(
@@ -160,15 +173,10 @@ class DanmakuOverlayService : Service() {
     }
 
     private fun handleStopDanmaku() {
+        // Keep PTT WebSocket connection alive; only detach the overlay window
         DanmakuRepository.setDanmakuActive(false)
-        pttClient?.stop()
         detachOverlay()
-        val stoppedSnapshot = DanmakuRepository.status.value.copy(
-            state = ConnectionState.IDLE,
-            message = "彈幕已停止（點擊「啟動彈幕」可再次開啟）"
-        )
-        DanmakuRepository.updateStatus(stoppedSnapshot)
-        updateNotification(stoppedSnapshot)
+        updateNotification(DanmakuRepository.status.value)
     }
 
     private fun handleResumeDanmaku() {
@@ -179,6 +187,13 @@ class DanmakuOverlayService : Service() {
             )
             DanmakuRepository.updateStatus(errSnapshot)
             updateNotification(errSnapshot)
+            return
+        }
+
+        if (pttClient?.isRunning() == true && !isTestModeOnly) {
+            DanmakuRepository.setDanmakuActive(true)
+            ensureOverlayAttached()
+            updateNotification(DanmakuRepository.status.value)
             return
         }
 
@@ -235,6 +250,7 @@ class DanmakuOverlayService : Service() {
         pttClient?.stop()
         detachOverlay()
         DanmakuRepository.setDanmakuActive(false)
+        DanmakuRepository.updateStatus(StatusSnapshot(ConnectionState.IDLE, "已停止"))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -335,6 +351,8 @@ class DanmakuOverlayService : Service() {
 
         val contentText = if (isDanmakuActive) {
             "${snapshot.message}（已收 ${snapshot.totalPushesSeen} 推）"
+        } else if (pttClient?.isRunning() == true) {
+            "彈幕已停止（PTT 連線保持中 · 已收 ${snapshot.totalPushesSeen} 推）"
         } else {
             "彈幕已停止，點「啟動彈幕」可再次開啟"
         }

@@ -32,15 +32,6 @@ object DanmakuRepository {
 
     fun setDanmakuActive(active: Boolean) {
         _isDanmakuActive.value = active
-        if (!active) {
-            _status.value = _status.value.copy(
-                state = if (_status.value.state == ConnectionState.ERROR) {
-                    ConnectionState.ERROR
-                } else {
-                    ConnectionState.IDLE
-                }
-            )
-        }
     }
 
     fun recordPush(push: PttPush) {
