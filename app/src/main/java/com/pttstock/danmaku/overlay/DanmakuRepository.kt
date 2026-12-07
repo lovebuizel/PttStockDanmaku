@@ -20,8 +20,8 @@ object DanmakuRepository {
     private val _recentPushes = MutableStateFlow<List<PttPush>>(emptyList())
     val recentPushes: StateFlow<List<PttPush>> = _recentPushes.asStateFlow()
 
-    private val _isServiceRunning = MutableStateFlow(false)
-    val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()
+    private val _isDanmakuActive = MutableStateFlow(false)
+    val isDanmakuActive: StateFlow<Boolean> = _isDanmakuActive.asStateFlow()
 
     private val _config = MutableStateFlow(DanmakuConfig())
     val config: StateFlow<DanmakuConfig> = _config.asStateFlow()
@@ -30,9 +30,9 @@ object DanmakuRepository {
         _status.value = snapshot
     }
 
-    fun setServiceRunning(running: Boolean) {
-        _isServiceRunning.value = running
-        if (!running) {
+    fun setDanmakuActive(active: Boolean) {
+        _isDanmakuActive.value = active
+        if (!active) {
             _status.value = _status.value.copy(
                 state = if (_status.value.state == ConnectionState.ERROR) {
                     ConnectionState.ERROR

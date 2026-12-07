@@ -83,7 +83,7 @@ fun MainScreen(
 ) {
     val status by DanmakuRepository.status.collectAsState()
     val recentPushes by DanmakuRepository.recentPushes.collectAsState()
-    val isServiceRunning by DanmakuRepository.isServiceRunning.collectAsState()
+    val isDanmakuActive by DanmakuRepository.isDanmakuActive.collectAsState()
     val config by DanmakuRepository.config.collectAsState()
 
     var username by remember { mutableStateOf(prefs.loadUsername()) }
@@ -459,7 +459,7 @@ fun MainScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (!isServiceRunning) {
+                if (!isDanmakuActive) {
                     Button(
                         onClick = {
                             if (!hasOverlayPermission) {
@@ -559,7 +559,7 @@ fun MainScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "提示：因 Android 防觸控劫持安全機制，開啟懸浮彈幕時部分 App（如銀行、券商下單、系統設定等）可能會暫時無法操作；遇到時請先點「停止彈幕」、從通知列按「停止」，或直接滑掉本 App 關閉彈幕。",
+                        text = "提示：因 Android 防觸控劫持安全機制，開啟懸浮彈幕時部分 App（如銀行、券商下單、系統設定等）可能會暫時無法操作；遇到時請下拉通知列點「停止彈幕」（操作完可再點「啟動彈幕」恢復），或點「關閉」／滑掉本 App 完全結束。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -34,7 +34,10 @@ import kotlinx.coroutines.launch
  * Foreground Service managing:
  * 1. The full-screen touch-through transparent [DanmakuOverlayView] drawn above any app.
  * 2. The persistent [PttWebSocketClient] connection to `wss://ws.ptt.cc/bbs`.
- * 3. Notification control to Stop from anywhere.
+ * 3. Notification controls:
+ *    - Left button: toggles between "停止彈幕" (detaches overlay & stops PTT without closing service)
+ *      and "啟動彈幕" (re-attaches overlay & restarts monitoring using last settings).
+ *    - Right button: "關閉" (fully shuts down the service and removes the notification).
  */
 class DanmakuOverlayService : Service() {
 
@@ -45,6 +48,14 @@ class DanmakuOverlayService : Service() {
     private var pttClient: PttWebSocketClient? = null
     private var statusCollectorJob: Job? = null
     private var configCollectorJob: Job? = null
+
+    private var isForegroundActive = false
+    private var isTestModeOnly = false
+
+    // Remember last session config so the notification's "啟動彈幕" button can re-start directly
+    private var lastUsername: String = ""
+    private var lastPassword: String = ""
+    private var lastTarget: ArticleTarget? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -57,6 +68,9 @@ class DanmakuOverlayService : Service() {
 
         statusCollectorJob = serviceScope.launch {
             pttClient?.status?.collect { snapshot ->
+                if (!DanmakuRepository.isDanmakuActive.value && snapshot.state == ConnectionState.IDLE) {
+                    return@collect
+                }
                 DanmakuRepository.updateStatus(snapshot)
                 updateNotification(snapshot)
             }
@@ -73,10 +87,12 @@ class DanmakuOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> handleStart(intent)
-            ACTION_STOP -> handleStop()
+            ACTION_STOP_DANMAKU -> handleStopDanmaku()
+            ACTION_RESUME_DANMAKU -> handleResumeDanmaku()
+            ACTION_CLOSE_SERVICE -> handleCloseService()
             ACTION_TEST_DANMAKU -> handleTestDanmaku()
             else -> {
-                if (!DanmakuRepository.isServiceRunning.value) {
+                if (!isForegroundActive) {
                     stopSelf()
                 }
             }
@@ -92,14 +108,9 @@ class DanmakuOverlayService : Service() {
                     message = "尚未授予「顯示在其他應用程式上層」權限"
                 )
             )
-            stopSelf()
+            if (!isForegroundActive) stopSelf()
             return
         }
-
-        startForegroundCompat(buildNotification(DanmakuRepository.status.value))
-        ensureOverlayAttached()
-        DanmakuRepository.setServiceRunning(true)
-        DanmakuRepository.clearHistory()
 
         val username = intent.getStringExtra(EXTRA_USERNAME).orEmpty()
         val password = intent.getStringExtra(EXTRA_PASSWORD).orEmpty()
@@ -113,6 +124,30 @@ class DanmakuOverlayService : Service() {
             ArticleTarget.ByKeyword(board = board, keyword = value.ifBlank { "盤中閒聊" })
         }
 
+        lastUsername = username
+        lastPassword = password
+        lastTarget = target
+        isTestModeOnly = false
+
+        startMonitoringSession(username, password, target, clearHistory = true)
+    }
+
+    private fun startMonitoringSession(
+        username: String,
+        password: String,
+        target: ArticleTarget,
+        clearHistory: Boolean
+    ) {
+        DanmakuRepository.setDanmakuActive(true)
+        if (!isForegroundActive) {
+            startForegroundCompat(buildNotification(DanmakuRepository.status.value))
+            isForegroundActive = true
+        }
+        ensureOverlayAttached()
+        if (clearHistory) {
+            DanmakuRepository.clearHistory()
+        }
+
         val cfg = DanmakuRepository.config.value
         pttClient?.start(
             username = username,
@@ -121,6 +156,38 @@ class DanmakuOverlayService : Service() {
             refreshIntervalSec = cfg.refreshIntervalSec,
             showLatestOnStart = cfg.showLatestOnStart
         )
+        updateNotification(DanmakuRepository.status.value)
+    }
+
+    private fun handleStopDanmaku() {
+        DanmakuRepository.setDanmakuActive(false)
+        pttClient?.stop()
+        detachOverlay()
+        val stoppedSnapshot = DanmakuRepository.status.value.copy(
+            state = ConnectionState.IDLE,
+            message = "彈幕已停止（點擊「啟動彈幕」可再次開啟）"
+        )
+        DanmakuRepository.updateStatus(stoppedSnapshot)
+        updateNotification(stoppedSnapshot)
+    }
+
+    private fun handleResumeDanmaku() {
+        if (!Settings.canDrawOverlays(this)) {
+            val errSnapshot = StatusSnapshot(
+                state = ConnectionState.ERROR,
+                message = "尚未授予「顯示在其他應用程式上層」權限"
+            )
+            DanmakuRepository.updateStatus(errSnapshot)
+            updateNotification(errSnapshot)
+            return
+        }
+
+        val target = lastTarget
+        if (!isTestModeOnly && target != null && lastUsername.isNotBlank() && lastPassword.isNotBlank()) {
+            startMonitoringSession(lastUsername, lastPassword, target, clearHistory = false)
+        } else {
+            handleTestDanmaku()
+        }
     }
 
     private fun handleTestDanmaku() {
@@ -134,18 +201,22 @@ class DanmakuOverlayService : Service() {
             return
         }
 
-        if (!DanmakuRepository.isServiceRunning.value) {
-            startForegroundCompat(
-                buildNotification(
-                    StatusSnapshot(
-                        state = ConnectionState.IDLE,
-                        message = "測試彈幕模式（透明覆蓋預覽中）"
-                    )
-                )
-            )
-            ensureOverlayAttached()
-            DanmakuRepository.setServiceRunning(true)
+        if (lastTarget == null) {
+            isTestModeOnly = true
         }
+
+        val testSnapshot = StatusSnapshot(
+            state = ConnectionState.IDLE,
+            message = "測試彈幕模式（透明覆蓋預覽中）"
+        )
+        DanmakuRepository.setDanmakuActive(true)
+        if (!isForegroundActive) {
+            startForegroundCompat(buildNotification(testSnapshot))
+            isForegroundActive = true
+        } else {
+            updateNotification(testSnapshot)
+        }
+        ensureOverlayAttached()
 
         val samples = listOf(
             PttPush(PushTag.PUSH, "tsmc2330", "噴噴噴！台積電直接鎖漲停啦！！", "09:01"),
@@ -159,10 +230,11 @@ class DanmakuOverlayService : Service() {
         }
     }
 
-    private fun handleStop() {
+    private fun handleCloseService() {
+        isForegroundActive = false
         pttClient?.stop()
         detachOverlay()
-        DanmakuRepository.setServiceRunning(false)
+        DanmakuRepository.setDanmakuActive(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -220,7 +292,7 @@ class DanmakuOverlayService : Service() {
     }
 
     private fun updateNotification(snapshot: StatusSnapshot) {
-        if (!DanmakuRepository.isServiceRunning.value) return
+        if (!isForegroundActive) return
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(NOTIFICATION_ID, buildNotification(snapshot))
     }
@@ -235,10 +307,21 @@ class DanmakuOverlayService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = PendingIntent.getService(
+        val isDanmakuActive = DanmakuRepository.isDanmakuActive.value
+        val leftActionIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, DanmakuOverlayService::class.java).setAction(
+                if (isDanmakuActive) ACTION_STOP_DANMAKU else ACTION_RESUME_DANMAKU
+            ),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val leftActionLabel = if (isDanmakuActive) "停止彈幕" else "啟動彈幕"
+
+        val closeIntent = PendingIntent.getService(
             this,
             2,
-            Intent(this, DanmakuOverlayService::class.java).setAction(ACTION_STOP),
+            Intent(this, DanmakuOverlayService::class.java).setAction(ACTION_CLOSE_SERVICE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -250,14 +333,21 @@ class DanmakuOverlayService : Service() {
             }
         }
 
+        val contentText = if (isDanmakuActive) {
+            "${snapshot.message}（已收 ${snapshot.totalPushesSeen} 推）"
+        } else {
+            "彈幕已停止，點「啟動彈幕」可再次開啟"
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
-            .setContentText("${snapshot.message}（已收 ${snapshot.totalPushesSeen} 推）")
+            .setContentText(contentText)
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(0, "停止彈幕", stopIntent)
+            .addAction(0, leftActionLabel, leftActionIntent)
+            .addAction(0, "關閉", closeIntent)
             .build()
     }
 
@@ -275,16 +365,17 @@ class DanmakuOverlayService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        handleStop()
+        handleCloseService()
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        isForegroundActive = false
         statusCollectorJob?.cancel()
         configCollectorJob?.cancel()
         pttClient?.destroy()
         detachOverlay()
-        DanmakuRepository.setServiceRunning(false)
+        DanmakuRepository.setDanmakuActive(false)
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -296,7 +387,9 @@ class DanmakuOverlayService : Service() {
         private const val NOTIFICATION_ID = 1001
 
         const val ACTION_START = "com.pttstock.danmaku.action.START"
-        const val ACTION_STOP = "com.pttstock.danmaku.action.STOP"
+        const val ACTION_STOP_DANMAKU = "com.pttstock.danmaku.action.STOP_DANMAKU"
+        const val ACTION_RESUME_DANMAKU = "com.pttstock.danmaku.action.RESUME_DANMAKU"
+        const val ACTION_CLOSE_SERVICE = "com.pttstock.danmaku.action.CLOSE_SERVICE"
         const val ACTION_TEST_DANMAKU = "com.pttstock.danmaku.action.TEST_DANMAKU"
 
         const val EXTRA_USERNAME = "extra_username"
@@ -338,8 +431,8 @@ class DanmakuOverlayService : Service() {
             context.startForegroundService(intent)
         }
 
-        fun stop(context: Context) {
-            val intent = Intent(context, DanmakuOverlayService::class.java).setAction(ACTION_STOP)
+        fun stopDanmaku(context: Context) {
+            val intent = Intent(context, DanmakuOverlayService::class.java).setAction(ACTION_STOP_DANMAKU)
             context.startService(intent)
         }
     }
