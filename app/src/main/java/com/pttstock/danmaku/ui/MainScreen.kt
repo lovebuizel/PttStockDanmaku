@@ -522,6 +522,33 @@ fun MainScreen(
                 Text("發送測試彈幕（免登入立即預覽透明覆蓋效果）")
             }
 
+            Card(
+                colors = CardDefaults.cardColors(containerColor = SlateSurfaceAlt),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = StockAmber,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "提示：因 Android 防觸控劫持安全機制，開啟懸浮彈幕時部分 App（如銀行、券商下單、系統設定等）可能會暫時無法操作；遇到時請先點「停止彈幕」、從通知列按「停止」，或直接滑掉本 App 關閉彈幕。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             // === Danmaku Appearance & Speed Settings ===
             Card(
                 colors = CardDefaults.cardColors(containerColor = SlateSurface),

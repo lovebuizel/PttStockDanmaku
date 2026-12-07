@@ -298,6 +298,11 @@ class DanmakuOverlayService : Service() {
         nm.createNotificationChannel(channel)
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        handleStop()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         statusCollectorJob?.cancel()
         configCollectorJob?.cancel()
