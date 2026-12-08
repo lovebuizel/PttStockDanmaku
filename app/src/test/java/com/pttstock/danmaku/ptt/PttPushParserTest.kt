@@ -69,4 +69,24 @@ class PttPushParserTest {
         assertEquals(204, newlyAdded[0].lineNumber)
         assertEquals(205, newlyAdded[1].lineNumber)
     }
+
+    @Test
+    fun `extracts pushes cleanly in PTT native live mode status bar`() {
+        val parser = PttPushParser()
+        val liveFrame1 = listOf(
+            "推 user1       : 盤中即時推文1                                  12/08 09:05",
+            "實況 第 50/50 頁 (100%)  目前顯示: 第 1001~1001 行  (v)離開實況(←)離開"
+        )
+        assertEquals(1, parser.extractNewPushes(liveFrame1, initialPreviewCount = 3).size)
+
+        val liveFrame2 = listOf(
+            "推 user1       : 盤中即時推文1                                  12/08 09:05",
+            "噓 user2       : 盤中即時推文2                                  12/08 09:06",
+            "實況 第 50/50 頁 (100%)  目前顯示: 第 1001~1002 行  (v)離開實況(←)離開"
+        )
+        val delta = parser.extractNewPushes(liveFrame2, initialPreviewCount = 3)
+        assertEquals(1, delta.size)
+        assertEquals("user2", delta[0].author)
+        assertEquals(1002, delta[0].lineNumber)
+    }
 }

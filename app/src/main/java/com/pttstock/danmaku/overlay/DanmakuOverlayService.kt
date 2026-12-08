@@ -79,6 +79,7 @@ class DanmakuOverlayService : Service() {
             DanmakuRepository.config.collect { cfg ->
                 overlayView?.updateConfig(cfg)
                 pttClient?.updateRefreshInterval(cfg.refreshIntervalSec)
+                pttClient?.updateKickDuplicateLogin(cfg.kickDuplicateLogin)
             }
         }
     }
@@ -176,7 +177,8 @@ class DanmakuOverlayService : Service() {
             password = password,
             target = target,
             refreshIntervalSec = cfg.refreshIntervalSec,
-            showLatestOnStart = cfg.showLatestOnStart
+            showLatestOnStart = cfg.showLatestOnStart,
+            kickDuplicateLogin = cfg.kickDuplicateLogin
         )
         updateNotification(DanmakuRepository.status.value)
     }

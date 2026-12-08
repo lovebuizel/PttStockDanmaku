@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -95,6 +96,9 @@ fun MainScreen(
 
     var validationError by remember { mutableStateOf<String?>(null) }
     var showTerminalPreview by remember { mutableStateOf(false) }
+
+    val focusManager = LocalFocusManager.current
+    val inputsEnabled = !isDanmakuActive
 
     fun applyConfig(updated: DanmakuConfig) {
         DanmakuRepository.updateConfig(updated)
@@ -266,11 +270,24 @@ fun MainScreen(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "1. 目標文章（PTT 看板即時搜尋）",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "1. 目標文章（PTT 看板即時搜尋）",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (!inputsEnabled) {
+                            Text(
+                                text = "已鎖定",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StockAmber
+                            )
+                        }
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -285,6 +302,7 @@ fun MainScreen(
                             },
                             label = { Text("看板") },
                             singleLine = true,
+                            enabled = inputsEnabled,
                             modifier = Modifier.weight(0.38f)
                         )
                         OutlinedTextField(
@@ -296,6 +314,7 @@ fun MainScreen(
                             },
                             label = { Text("標題關鍵字") },
                             singleLine = true,
+                            enabled = inputsEnabled,
                             modifier = Modifier.weight(0.62f)
                         )
                     }
@@ -307,6 +326,7 @@ fun MainScreen(
                                 prefs.lastBoard = boardName
                                 prefs.lastKeyword = keyword
                             },
+                            enabled = inputsEnabled,
                             label = { Text("Stock 盤中閒聊") }
                         )
                         AssistChip(
@@ -316,6 +336,7 @@ fun MainScreen(
                                 prefs.lastBoard = boardName
                                 prefs.lastKeyword = keyword
                             },
+                            enabled = inputsEnabled,
                             label = { Text("Stock 盤後閒聊") }
                         )
                     }
@@ -333,11 +354,24 @@ fun MainScreen(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "2. PTT 帳號登入（直連官方站台）",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "2. PTT 帳號登入（直連官方站台）",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (!inputsEnabled) {
+                            Text(
+                                text = "已鎖定",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StockAmber
+                            )
+                        }
+                    }
 
                     OutlinedTextField(
                         value = username,
@@ -347,6 +381,7 @@ fun MainScreen(
                         },
                         label = { Text("PTT 帳號") },
                         singleLine = true,
+                        enabled = inputsEnabled,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -358,10 +393,14 @@ fun MainScreen(
                         },
                         label = { Text("PTT 密碼") },
                         singleLine = true,
+                        enabled = inputsEnabled,
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            IconButton(
+                                onClick = { passwordVisible = !passwordVisible },
+                                enabled = inputsEnabled
+                            ) {
                                 Icon(
                                     imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                     contentDescription = "顯示或隱藏密碼"
@@ -383,6 +422,7 @@ fun MainScreen(
                         )
                         Switch(
                             checked = rememberCreds,
+                            enabled = inputsEnabled,
                             onCheckedChange = {
                                 rememberCreds = it
                                 prefs.rememberCredentials = it
@@ -431,6 +471,8 @@ fun MainScreen(
                             prefs.rememberCredentials = rememberCreds
                             prefs.saveCredentials(username.trim(), password)
                             validationError = null
+                            passwordVisible = false
+                            focusManager.clearFocus()
                             onStartService(username.trim(), password, target)
                         },
                         modifier = Modifier
@@ -468,6 +510,8 @@ fun MainScreen(
                     if (!hasOverlayPermission) {
                         onRequestOverlayPermission()
                     } else {
+                        passwordVisible = false
+                        focusManager.clearFocus()
                         onSendTestDanmaku()
                     }
                 },
@@ -593,6 +637,25 @@ fun MainScreen(
                         Switch(
                             checked = config.showLatestOnStart,
                             onCheckedChange = { applyConfig(config.copy(showLatestOnStart = it)) }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("重複登入時踢掉其他 PTT 連線", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = "預設關閉（保留其他 PTT App）；若達連線上限再開啟",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = config.kickDuplicateLogin,
+                            onCheckedChange = { applyConfig(config.copy(kickDuplicateLogin = it)) }
                         )
                     }
                 }

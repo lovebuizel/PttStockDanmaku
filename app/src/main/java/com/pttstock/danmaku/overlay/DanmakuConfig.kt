@@ -8,6 +8,7 @@ data class DanmakuConfig(
     val topOffsetDp: Float = 32f,
     val showAuthor: Boolean = true,
     val showImages: Boolean = true,
+    val kickDuplicateLogin: Boolean = false,
     val refreshIntervalSec: Float = 2.0f,
     val showLatestOnStart: Boolean = true
 )
